@@ -1,41 +1,13 @@
-# Dependencies
+data/
+.venv/
+wheels/
+abhedya/
 node_modules/
+.ipynb_checkpoints/
 __pycache__/
-*.py[cod]
-*$py.class
-
-# Production Build
-dist/
-dist-ssr/
-*.local
-
-# Logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Editor / OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# Data & Large Files
-*.csv
-!backend/data/cyber_crime_sample.csv
-backend/data/uploads/
-backend/data/settings.json
-
-# Large Dataset Files (>100MB)
-*.csv
-!backend/data/cyber_crime_sample.csv
-!backend/data/transactions_sample.csv
 *.duckdb
-backend/audit.py
-backend/check_dups_nulls.py
-backend/clean_and_study_dataset.py
-backend/inspect_*.py
-backend/data/eda_study_summary.json
-
-
+*.duckdb.wal
+*.parquet
+*.csv
+!api/static/*.csv
+frontend/
