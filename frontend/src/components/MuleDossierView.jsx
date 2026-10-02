@@ -115,17 +115,31 @@ export default function MuleDossierView({
   
   const normalizedMules = useMemo(() => {
     return rawList
-      .filter((m) => m && (m.account_id || m.account || m.id))
+      .filter((m) => m && (m.account_id || m.account || m.id || m.Transaction_ID))
       .map((m, idx) => {
-        const account_id = String(m.account_id || m.account || m.id || `2000000000${idx + 10}`);
-        const ifsc = String(m.ifsc || m.bank_ifsc || "SBIN0001000");
-        const role = canonicalRole(m.role, m.hop);
-        const risk_index = Math.round(Number(m.risk_index ?? m.risk_score ?? 88));
-        const total_incoming_amt = Number(m.total_incoming_amt ?? m.tainted_received ?? 99642.85);
-        const total_outgoing_amt = Number(m.total_outgoing_amt ?? m.tainted_forwarded ?? (role === "L3_CASHOUT" ? 0 : 10000));
-        const current_holding_balance = Number(
-          m.current_holding_balance ?? m.holding_amount ?? Math.max(0, total_incoming_amt - total_outgoing_amt)
-        );
+        const account_id = String(m.account_id || m.account || m.id || m.Transaction_ID || `2000000000${idx + 10}`);
+        const ifsc = String(m.ifsc || m.bank_ifsc || (m.Sender_IFSC && isNaN(m.Sender_IFSC) ? m.Sender_IFSC : "SBIN0001000"));
+        const role = canonicalRole(m.role || m.Receiver_Account, m.hop);
+        const risk_index = Math.round(Number(m.risk_index ?? m.risk_score ?? (typeof m.Sender_IFSC === "number" ? m.Sender_IFSC : 88)));
+        const total_incoming_amt = !isNaN(Number(m.total_incoming_amt)) && m.total_incoming_amt !== null
+          ? Number(m.total_incoming_amt)
+          : !isNaN(Number(m.Amount_INR)) && m.Amount_INR !== null
+          ? Number(m.Amount_INR)
+          : !isNaN(Number(m.tainted_received)) && m.tainted_received !== null
+          ? Number(m.tainted_received)
+          : 99642.85;
+        const total_outgoing_amt = !isNaN(Number(m.total_outgoing_amt)) && m.total_outgoing_amt !== null
+          ? Number(m.total_outgoing_amt)
+          : !isNaN(Number(m.tainted_forwarded)) && m.tainted_forwarded !== null
+          ? Number(m.tainted_forwarded)
+          : role === "L3_CASHOUT"
+          ? 0
+          : 10000;
+        const current_holding_balance = !isNaN(Number(m.current_holding_balance)) && m.current_holding_balance !== null
+          ? Number(m.current_holding_balance)
+          : !isNaN(Number(m.holding_amount)) && m.holding_amount !== null
+          ? Number(m.holding_amount)
+          : Math.max(0, total_incoming_amt - total_outgoing_amt);
         const p1_score = Number(m.p1_score ?? (role === "L1_COLLECTOR" ? 30.0 : 26.0));
         const p2_score = Number(m.p2_score ?? (role === "L1_COLLECTOR" ? 15.0 : 10.0));
         const p3_score = Number(m.p3_score ?? (role === "L2_DISTRIBUTOR" ? 15.0 : 10.0));
@@ -883,27 +897,52 @@ export default function MuleDossierView({
 
       {/* 5. Subtle Translucent Backdrop (10-20% dark tint with subtle blur) */}
       <div
-        className={`fixed inset-0 z-40 bg-[#2C2623]/20 backdrop-blur-[2px] transition-opacity duration-300 ${
+        className={`fixed inset-0 z-40 transition-opacity duration-300 ${
           isDrawerOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
         }`}
+        style={{
+          backgroundColor: "rgba(44, 38, 35, 0.12)",
+          backdropFilter: "blur(1px)",
+          WebkitBackdropFilter: "blur(1px)",
+        }}
         onClick={() => setExpandedAccount(null)}
         aria-hidden="true"
       />
 
       {/* 6. Sideways Glassmorphic Detail Drawer (Slides from Right) */}
       <aside
-        className={`fixed top-0 right-0 bottom-0 z-50 w-full sm:w-[480px] md:w-[520px] lg:w-[560px] xl:w-[600px] max-w-full sm:max-w-[85vw] h-screen bg-[#FAF7F0]/92 backdrop-blur-[24px] border-l border-[#E8E2D5]/90 shadow-2xl shadow-stone-900/20 rounded-l-2xl sm:rounded-l-[20px] flex flex-col transition-transform duration-300 ease-out ${
+        className={`fixed top-0 right-0 bottom-0 z-50 w-full sm:w-[480px] md:w-[520px] lg:w-[560px] xl:w-[600px] max-w-full sm:max-w-[85vw] h-screen border-l border-white/80 rounded-l-2xl sm:rounded-l-[20px] flex flex-col transition-transform duration-300 ease-out ${
           isDrawerOpen ? "translate-x-0" : "translate-x-full pointer-events-none"
         }`}
+        style={{
+          backgroundColor: "rgba(251, 247, 238, 0.62)",
+          backdropFilter: "blur(28px) saturate(180%)",
+          WebkitBackdropFilter: "blur(28px) saturate(180%)",
+          boxShadow: "-18px 0 48px rgba(44, 38, 35, 0.14), inset 1px 0 0 rgba(255, 255, 255, 0.75)",
+        }}
         aria-label="Account Forensic Dossier"
       >
         {displayedMule && (
           <>
             {/* Sticky Compact Header */}
-            <div className="sticky top-0 z-20 px-5 py-4 border-b border-[#E8E2D5]/80 bg-[#FAF7F0]/95 backdrop-blur-md shadow-2xs shrink-0 space-y-3">
+            <div
+              className="sticky top-0 z-20 px-5 py-4 border-b border-[#E8E2D5]/70 shadow-2xs shrink-0 space-y-3"
+              style={{
+                backgroundColor: "rgba(251, 247, 238, 0.72)",
+                backdropFilter: "blur(24px) saturate(180%)",
+                WebkitBackdropFilter: "blur(24px) saturate(180%)",
+              }}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-white/90 border border-[#E8E2D5] flex items-center justify-center font-bold text-[#D96B27] font-mono text-sm shadow-2xs shrink-0">
+                  <div
+                    className="w-10 h-10 rounded-xl border border-white/80 flex items-center justify-center font-bold text-[#D96B27] font-mono text-sm shadow-2xs shrink-0"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.65)",
+                      backdropFilter: "blur(12px)",
+                      WebkitBackdropFilter: "blur(12px)",
+                    }}
+                  >
                     {displayedMule.bankCode}
                   </div>
                   <div className="min-w-0">
@@ -914,7 +953,7 @@ export default function MuleDossierView({
                       <button
                         onClick={() => handleCopy(displayedMule.account_id)}
                         title="Copy Account ID"
-                        className="text-[#9E968D] hover:text-[#D96B27] p-1 rounded-xs hover:bg-[#EAE4D8]/60 transition-colors cursor-pointer shrink-0"
+                        className="text-[#9E968D] hover:text-[#D96B27] p-1 rounded-xs hover:bg-white/60 transition-colors cursor-pointer shrink-0"
                       >
                         {copiedAccount === displayedMule.account_id ? (
                           <Check className="w-3.5 h-3.5 text-[#059669]" />
@@ -934,7 +973,12 @@ export default function MuleDossierView({
                 {/* Close Button */}
                 <button
                   onClick={() => setExpandedAccount(null)}
-                  className="p-1.5 rounded-lg border border-[#E8E2D5] bg-white/80 hover:bg-white text-[#746D65] hover:text-[#2C2623] transition-all cursor-pointer shadow-2xs shrink-0"
+                  className="p-1.5 rounded-lg border border-white/80 hover:bg-white text-[#746D65] hover:text-[#2C2623] transition-all cursor-pointer shadow-2xs shrink-0"
+                  style={{
+                    backgroundColor: "rgba(255, 255, 255, 0.65)",
+                    backdropFilter: "blur(12px)",
+                    WebkitBackdropFilter: "blur(12px)",
+                  }}
                   title="Close Dossier (ESC)"
                 >
                   <X className="w-4 h-4" />
@@ -948,10 +992,10 @@ export default function MuleDossierView({
                   <span
                     className={`px-2 py-0.5 rounded-xs font-mono font-bold text-[10px] tracking-wider inline-flex items-center gap-1.5 uppercase ${
                       displayedMule.role === "L1_COLLECTOR"
-                        ? "bg-[#FFEDD5] text-[#EA580C] border border-[#FDBA74]"
+                        ? "bg-[#FFEDD5]/80 text-[#EA580C] border border-[#FDBA74]/80"
                         : displayedMule.role === "L2_DISTRIBUTOR"
-                        ? "bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]"
-                        : "bg-[#EDE9FE] text-[#7C3AED] border border-[#DDD6FE]"
+                        ? "bg-[#FEF3C7]/80 text-[#D97706] border border-[#FDE68A]/80"
+                        : "bg-[#EDE9FE]/80 text-[#7C3AED] border border-[#DDD6FE]/80"
                     }`}
                   >
                     <span className="w-1.5 h-1.5 rounded-xs bg-current"></span>
@@ -959,7 +1003,14 @@ export default function MuleDossierView({
                   </span>
 
                   {/* Risk Score */}
-                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-xs border border-[#E8E2D5] bg-white/80 text-[#2C2623]">
+                  <span
+                    className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-xs border border-white/80 text-[#2C2623]"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.60)",
+                      backdropFilter: "blur(8px)",
+                      WebkitBackdropFilter: "blur(8px)",
+                    }}
+                  >
                     Risk:{" "}
                     <span
                       className={
@@ -984,7 +1035,12 @@ export default function MuleDossierView({
                         onSelectCase(displayedMule.account_id);
                         if (onNavigateTab) onNavigateTab("trail");
                       }}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-[#E8E2D5] bg-white hover:border-[#D96B27] text-xs font-mono font-bold text-[#2C2623] shadow-2xs transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-white/80 hover:border-[#D96B27] text-xs font-mono font-bold text-[#2C2623] shadow-2xs transition-all cursor-pointer"
+                      style={{
+                        backgroundColor: "rgba(255, 255, 255, 0.70)",
+                        backdropFilter: "blur(8px)",
+                        WebkitBackdropFilter: "blur(8px)",
+                      }}
                     >
                       <Activity className="w-3.5 h-3.5 text-[#D96B27]" />
                       <span>Trace Hop Flow</span>
@@ -1013,7 +1069,15 @@ export default function MuleDossierView({
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {/* Incoming */}
-                  <div className="bg-white/75 backdrop-blur-sm border border-[#E8E2D5]/80 rounded-sm p-2.5 shadow-2xs flex flex-col justify-between">
+                  <div
+                    className="border border-white/75 rounded-sm p-2.5 shadow-2xs flex flex-col justify-between"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.45)",
+                      backdropFilter: "blur(14px)",
+                      WebkitBackdropFilter: "blur(14px)",
+                      boxShadow: "0 2px 10px rgba(44, 38, 35, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
+                    }}
+                  >
                     <span className="text-[9px] font-mono uppercase tracking-wider text-[#746D65] block">
                       Total Incoming
                     </span>
@@ -1025,7 +1089,15 @@ export default function MuleDossierView({
                   </div>
 
                   {/* Outgoing */}
-                  <div className="bg-white/75 backdrop-blur-sm border border-[#E8E2D5]/80 rounded-sm p-2.5 shadow-2xs flex flex-col justify-between">
+                  <div
+                    className="border border-white/75 rounded-sm p-2.5 shadow-2xs flex flex-col justify-between"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.45)",
+                      backdropFilter: "blur(14px)",
+                      WebkitBackdropFilter: "blur(14px)",
+                      boxShadow: "0 2px 10px rgba(44, 38, 35, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
+                    }}
+                  >
                     <span className="text-[9px] font-mono uppercase tracking-wider text-[#746D65] block">
                       Total Outgoing
                     </span>
@@ -1037,7 +1109,15 @@ export default function MuleDossierView({
                   </div>
 
                   {/* Actionable Holding */}
-                  <div className="bg-white/75 backdrop-blur-sm border border-[#E8E2D5]/80 rounded-sm p-2.5 shadow-2xs flex flex-col justify-between">
+                  <div
+                    className="border border-white/75 rounded-sm p-2.5 shadow-2xs flex flex-col justify-between"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.45)",
+                      backdropFilter: "blur(14px)",
+                      WebkitBackdropFilter: "blur(14px)",
+                      boxShadow: "0 2px 10px rgba(44, 38, 35, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
+                    }}
+                  >
                     <span className="text-[9px] font-mono uppercase tracking-wider text-[#059669] block">
                       Actionable Holding
                     </span>
@@ -1064,7 +1144,15 @@ export default function MuleDossierView({
 
                 <div className="space-y-2">
                   {/* P1 Card */}
-                  <div className="bg-white/75 backdrop-blur-sm border border-[#E8E2D5]/80 rounded-sm p-3 shadow-2xs space-y-1.5">
+                  <div
+                    className="border border-white/75 rounded-sm p-3 shadow-2xs space-y-1.5"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.45)",
+                      backdropFilter: "blur(14px)",
+                      WebkitBackdropFilter: "blur(14px)",
+                      boxShadow: "0 2px 10px rgba(44, 38, 35, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
+                    }}
+                  >
                     <div className="flex items-center justify-between font-mono text-xs">
                       <span className="font-bold text-[#2C2623] flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-xs bg-[#D96B27]"></span>
@@ -1084,7 +1172,15 @@ export default function MuleDossierView({
                   </div>
 
                   {/* P2/P3 Card */}
-                  <div className="bg-white/75 backdrop-blur-sm border border-[#E8E2D5]/80 rounded-sm p-3 shadow-2xs space-y-1.5">
+                  <div
+                    className="border border-white/75 rounded-sm p-3 shadow-2xs space-y-1.5"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.45)",
+                      backdropFilter: "blur(14px)",
+                      WebkitBackdropFilter: "blur(14px)",
+                      boxShadow: "0 2px 10px rgba(44, 38, 35, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
+                    }}
+                  >
                     <div className="flex items-center justify-between font-mono text-xs">
                       <span className="font-bold text-[#2C2623] flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-xs bg-[#D97706]"></span>
@@ -1104,7 +1200,15 @@ export default function MuleDossierView({
                   </div>
 
                   {/* P4 Card */}
-                  <div className="bg-white/75 backdrop-blur-sm border border-[#E8E2D5]/80 rounded-sm p-3 shadow-2xs space-y-1.5">
+                  <div
+                    className="border border-white/75 rounded-sm p-3 shadow-2xs space-y-1.5"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.45)",
+                      backdropFilter: "blur(14px)",
+                      WebkitBackdropFilter: "blur(14px)",
+                      boxShadow: "0 2px 10px rgba(44, 38, 35, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
+                    }}
+                  >
                     <div className="flex items-center justify-between font-mono text-xs">
                       <span className="font-bold text-[#2C2623] flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 rounded-xs bg-[#DC2626]"></span>
@@ -1131,23 +1235,58 @@ export default function MuleDossierView({
                   Active Forensic Detection Signals
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <span className="px-2 py-1 rounded-xs bg-white/80 border border-[#E8E2D5] font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5">
+                  <span
+                    className="px-2 py-1 rounded-xs border border-white/80 font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.50)",
+                      backdropFilter: "blur(8px)",
+                      WebkitBackdropFilter: "blur(8px)",
+                    }}
+                  >
                     <span className="w-1.5 h-1.5 rounded-xs bg-[#DC2626]"></span>
                     High-velocity pass-through (&lt;15m)
                   </span>
-                  <span className="px-2 py-1 rounded-xs bg-white/80 border border-[#E8E2D5] font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5">
+                  <span
+                    className="px-2 py-1 rounded-xs border border-white/80 font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.50)",
+                      backdropFilter: "blur(8px)",
+                      WebkitBackdropFilter: "blur(8px)",
+                    }}
+                  >
                     <span className="w-1.5 h-1.5 rounded-xs bg-[#DC2626]"></span>
                     Foreign IP (185/194 CIDR block)
                   </span>
-                  <span className="px-2 py-1 rounded-xs bg-white/80 border border-[#E8E2D5] font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5">
+                  <span
+                    className="px-2 py-1 rounded-xs border border-white/80 font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.50)",
+                      backdropFilter: "blur(8px)",
+                      WebkitBackdropFilter: "blur(8px)",
+                    }}
+                  >
                     <span className="w-1.5 h-1.5 rounded-xs bg-[#D97706]"></span>
                     Automated script signature
                   </span>
-                  <span className="px-2 py-1 rounded-xs bg-white/80 border border-[#E8E2D5] font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5">
+                  <span
+                    className="px-2 py-1 rounded-xs border border-white/80 font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.50)",
+                      backdropFilter: "blur(8px)",
+                      WebkitBackdropFilter: "blur(8px)",
+                    }}
+                  >
                     <span className="w-1.5 h-1.5 rounded-xs bg-[#D97706]"></span>
                     Fan-in / Fan-out smurfing anomaly
                   </span>
-                  <span className="px-2 py-1 rounded-xs bg-white/80 border border-[#E8E2D5] font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5">
+                  <span
+                    className="px-2 py-1 rounded-xs border border-white/80 font-mono text-[10px] text-[#2C2623] font-medium shadow-2xs flex items-center gap-1.5"
+                    style={{
+                      backgroundColor: "rgba(255, 255, 255, 0.50)",
+                      backdropFilter: "blur(8px)",
+                      WebkitBackdropFilter: "blur(8px)",
+                    }}
+                  >
                     <span className="w-1.5 h-1.5 rounded-xs bg-[#746D65]"></span>
                     Zero commercial trade rationale
                   </span>
@@ -1155,7 +1294,15 @@ export default function MuleDossierView({
               </div>
 
               {/* Police Case Diary & Statutory Notice Card */}
-              <div className="bg-white/75 backdrop-blur-sm border border-[#E8E2D5]/80 rounded-sm p-3.5 space-y-1.5 shadow-2xs">
+              <div
+                className="border border-white/75 rounded-sm p-3.5 space-y-1.5 shadow-2xs"
+                style={{
+                  backgroundColor: "rgba(255, 255, 255, 0.45)",
+                  backdropFilter: "blur(14px)",
+                  WebkitBackdropFilter: "blur(14px)",
+                  boxShadow: "0 2px 10px rgba(44, 38, 35, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8)",
+                }}
+              >
                 <div className="font-bold text-[#2C2623] font-mono text-[10px] uppercase tracking-wider flex items-center gap-1.5">
                   <Shield className="w-3.5 h-3.5 text-[#D96B27]" />
                   <span>Forensic Summary for Police Case Diary</span>

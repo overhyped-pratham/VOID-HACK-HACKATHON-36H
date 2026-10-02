@@ -509,8 +509,9 @@ def get_flagged_mules(
         ORDER BY risk_index DESC, total_incoming_amt DESC
         LIMIT ?;
     """
-    rows = engine.con.execute(query, params).fetchall()
-    cols = [d[0] for d in engine.con.description]
+    cur = engine.con.cursor()
+    rows = cur.execute(query, params).fetchall()
+    cols = [d[0] for d in cur.description]
     return [dict(zip(cols, r)) for r in rows]
 
 @app.get("/api/legal/notices/{victim_account}")
