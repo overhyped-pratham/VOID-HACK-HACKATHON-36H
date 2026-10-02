@@ -5,10 +5,10 @@
   "description": "Operation Abhedya-Chakra - Cyber Fraud Correlator",
   "scripts": {
     "dev": "concurrently -k -p \"[{name}]\" -n \"BACKEND,FRONTEND\" -c \"cyan.bold,magenta.bold\" \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "dev:backend": "python backend/main.py",
-    "dev:frontend": "npm run dev --prefix frontend",
-    "install:all": "npm install && npm install --prefix frontend",
-    "build": "npm run build --prefix frontend"
+    "dev:backend": "python -m uvicorn api.main:app --host 127.0.0.1 --port 8000",
+    "dev:frontend": "npm run dev --prefix ui",
+    "install:all": "npm install && npm install --prefix ui",
+    "build": "npm run build --prefix ui"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
