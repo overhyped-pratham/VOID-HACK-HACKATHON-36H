@@ -13,3 +13,6 @@ __pycache__/
 frontend/
 backend/
 .kilo/
+.env
+.env.*
+!.env.example

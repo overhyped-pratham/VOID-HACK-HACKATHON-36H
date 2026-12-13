@@ -22,6 +22,23 @@ DEFAULT_DB = ROOT / "data" / "case.duckdb"
 DEFAULT_CASES_DB = ROOT / "data" / "cases.db"
 
 
+def _load_dotenv(path: Path) -> None:
+    """Populate unset environment variables from a local .env file if present."""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key:
+            os.environ.setdefault(key, value.strip().strip('"').strip("'"))
+
+
+_load_dotenv(ROOT / ".env")
+
+
 def db_path() -> Path:
     """The case database; ABHEDYA_DB overrides it (used by tests on a copy)."""
     return Path(os.environ.get("ABHEDYA_DB") or DEFAULT_DB)

@@ -1,6 +1,9 @@
 .git/
 .venv/
 .kilo/
+.env
+.env.*
+!.env.example
 node_modules/
 ui/node_modules/
 ui/dist/
