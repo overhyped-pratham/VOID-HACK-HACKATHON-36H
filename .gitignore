@@ -11,3 +11,5 @@ __pycache__/
 *.csv
 !api/static/*.csv
 frontend/
+backend/
+.kilo/

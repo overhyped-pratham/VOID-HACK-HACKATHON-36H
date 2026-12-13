@@ -23,7 +23,7 @@ ROOT = os.path.dirname(ENGINE_DIR)
 DB_PATH = os.path.join(ROOT, "data", "case.duckdb")
 SCHEMA_PATH = os.path.join(ENGINE_DIR, "sql", "schema.sql")
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 
 
 def main() -> None:

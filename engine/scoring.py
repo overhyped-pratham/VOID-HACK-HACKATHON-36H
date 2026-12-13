@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -71,7 +72,7 @@ DEFAULT_DB = ROOT / "data" / "case.duckdb"
 SQL_PATH = ENGINE_DIR / "sql" / "scoring.sql"
 PASS2_SQL_PATH = ENGINE_DIR / "sql" / "pass2.sql"
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 
 # Features that only exist after pass 2. In pass 1 a parameter reading one of
 # them is written as NULL rather than scored on a placeholder.

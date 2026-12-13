@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: abhedya-chakra
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/status
+    envVars:
+      - key: ABHEDYA_MEMORY_LIMIT
+        value: 350MB

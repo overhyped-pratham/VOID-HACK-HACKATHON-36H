@@ -772,3 +772,11 @@ Removed the `valid` window filter in `features.sql` — that filter (split lag m
 **Deviations**
 - Two first attempts failed and were replaced: with a `CNT_n` token standing for the phrase, both models wrote the noun again (0/3 validated); renaming the token after its noun fixed it.
 - The completeness rule was not asked for: 3b had copied a two-layer example and dropped layer L3 while still validating.
+
+## 2026-12-13 — Render deployment readiness and upload/smoke-test fixes
+
+**Step** — Prepare repo for Render deployment (`Dockerfile`, `render.yaml`, `engine/bootstrap.py`), fix fresh-DB upload profile seeding, update `requirements.txt` and `audits/check_api.py`.
+**Files** — added `Dockerfile`, `.dockerignore`, `render.yaml`, `engine/bootstrap.py`, `api/static/sample_transactions.csv`; changed `.gitignore`, `requirements.txt`, `requirements-dev.txt`, `api/routers/upload.py`, `api/services/upload.py`, `engine/ingest.py`, `engine/seed_profile.py`, `engine/apply_schema.py`, `engine/features.py`, `engine/scoring.py`, `engine/links.py`, `engine/rings.py`, `engine/graph.py`, `engine/victim_trace.py`, `audits/check_api.py`.
+**Key names** — `engine/bootstrap.py` (`is_ready`, `ensure_initialized`), `seed_profile.seed`, `api/services/upload._has_active_profile`, `ABHEDYA_MEMORY_LIMIT`, `render.yaml` (`abhedya-chakra`).
+**Results** — `check_api.py` 1449 checks, 0 failed; `check_trace.py` 300 victims, 0 mismatches; `check_case_store.py` 66 checks, 0 failed; `check_notices.py` 1937 notices, 0 failed; `check_diary.py` 41 checks, 0 failed; `ui` build exit 0; `smoke_test_deploy.py` passed (`bootstrap.py`, fresh-DB `POST /api/upload`, live `uvicorn` HTTP probe).
+**Deviations** — Removed hidden `pandas` `.df()` call in `engine/ingest.py` (`cursor.description` instead); updated `check_api.py` to test `POST /api/upload` as an implemented route (422/415) rather than 501 deferred.

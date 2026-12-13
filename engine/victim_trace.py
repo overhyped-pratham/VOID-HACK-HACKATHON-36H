@@ -87,6 +87,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -102,7 +103,7 @@ ROOT = ENGINE_DIR.parent
 
 DEFAULT_DB = ROOT / "data" / "case.duckdb"
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 
 NOT_FOUND = {"found": False, "message": "No transaction graph found"}
 

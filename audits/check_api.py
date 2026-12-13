@@ -174,13 +174,14 @@ JURY_SEED = 7                     # any fixed seed: the same victims twice
 # Profile writes are deferred: these routes exist and answer 501.
 DEFERRED_POSTS = ["POST /api/profiles", "POST /api/profiles/{profile_id}/activate"]
 # API_CONTRACT.md rows marked DEFERRED / LATER (501) and DROP (410), as (method, path called).
-DEFERRED_B4 = [("POST", "/api/upload"), ("GET", "/api/vault/certificate/x")]
+DEFERRED_B4 = [("GET", "/api/vault/certificate/x")]
+IMPLEMENTED_UPLOAD_POSTS = ["POST /api/upload"]
 DROPPED = [
     ("POST", "/api/victim/load-demo/case_sunil_4hop"), ("POST", "/api/ingest-url"),
     ("GET", "/api/settings"), ("POST", "/api/settings"),
     ("POST", "/api/settings/test-connection"), ("POST", "/api/assistant/chat")]
 REFUSED_POSTS = [
-    "POST /api/upload", "POST /api/victim/load-demo/{demo_id}", "POST /api/ingest-url",
+    "POST /api/victim/load-demo/{demo_id}", "POST /api/ingest-url",
     "POST /api/settings", "POST /api/settings/test-connection", "POST /api/assistant/chat"]
 TEMPLATE_COLUMNS = [
     "Transaction_ID", "Sender_Account", "Receiver_Account", "Sender_IFSC", "Receiver_IFSC",
@@ -1379,6 +1380,10 @@ def main() -> None:
             r = client.request(method, path)
             check(f"{method} {path} 501", r.status_code == 501
                   and r.json().get("detail") == "not yet available", r.text[:120])
+        r = client.post("/api/upload")
+        check("POST /api/upload missing file -> 422", r.status_code == 422, r.text[:120])
+        r = client.post("/api/upload", files={"file": ("not_a_csv.txt", b"hello", "text/plain")})
+        check("POST /api/upload non-csv -> 415", r.status_code == 415, r.text[:120])
         for method, path in DROPPED:
             r = client.request(method, path)
             check(f"{method} {path} 410", r.status_code == 410 and "detail" in r.json(),
@@ -1488,8 +1493,8 @@ def main() -> None:
         writes = sorted(f"{m_.upper()} {p_}" for p_, ops in app.openapi()["paths"].items()
                         for m_ in ops if m_ not in ("get", "head", "options"))
         check("routes are listed", len(app.openapi()["paths"]) >= len(SCHEMAS) - 3)
-        check("POST routes: read-only, deferred 501, dropped 410, or case-store only",
-              writes == sorted(READ_ONLY_POSTS + DEFERRED_POSTS + REFUSED_POSTS + CASE_STORE_POSTS),
+        check("POST routes: read-only, upload, deferred 501, dropped 410, or case-store only",
+              writes == sorted(READ_ONLY_POSTS + IMPLEMENTED_UPLOAD_POSTS + DEFERRED_POSTS + REFUSED_POSTS + CASE_STORE_POSTS),
               ", ".join(writes))
 
     for where, bad in unnamed.items():

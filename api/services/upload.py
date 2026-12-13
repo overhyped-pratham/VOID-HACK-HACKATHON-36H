@@ -6,25 +6,26 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 import hashlib
-import shutil
 import subprocess
-from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 import duckdb
 from fastapi import UploadFile, HTTPException
 
 from api.deps import ROOT, db_path
 
 ENGINE_DIR = ROOT / "engine"
-UPLOADS_DIR = ROOT / "data" / "uploads"
-UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+# UPLOADS_DIR resolved per db_path() inside process_dataset_upload
+# uploads directory is created on demand beside db_path()
 
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
 import ingest
+import seed_profile
 import victim_trace
 
 
@@ -37,40 +38,63 @@ def format_bytes(size: int) -> str:
 
 
 from api.services import trace
+_UPLOAD_LOCK = threading.Lock()
 
-def process_dataset_upload(file: UploadFile) -> dict:
+def _has_active_profile(db: Path) -> bool:
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        return bool(con.execute(
+            "SELECT count(*) FROM scoring_profiles WHERE is_active"
+        ).fetchone()[0])
+    finally:
+        con.close()
+
+
+def process_dataset_upload(file: UploadFile, max_bytes: int) -> dict:
     t_start = time.perf_counter()
     db = db_path()
+    uploads_dir = db.resolve().parent / "uploads"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
 
-    # Release any cached graph arrays before running pipeline
-    victim_trace.release_context()
+    # Context cache is released inside _UPLOAD_LOCK / trace._LOCK below.
+    # Context cache is released inside _UPLOAD_LOCK / trace._LOCK below.
 
     # 1. Save uploaded file to disk
     t0 = time.perf_counter()
     safe_name = Path(file.filename or "uploaded_transactions.csv").name
-    ts_prefix = int(time.time())
-    dest_path = UPLOADS_DIR / f"{ts_prefix}_{safe_name}"
+    if not safe_name or safe_name in {".", ".."}:
+        raise HTTPException(400, "Invalid upload filename")
+    dest_path = uploads_dir / f"{uuid4().hex}_{safe_name}"
 
     hasher = hashlib.sha256()
     file_size = 0
     with dest_path.open("wb") as buffer:
         while chunk := file.file.read(1024 * 1024):
+            file_size += len(chunk)
+            if file_size > max_bytes:
+                buffer.close()
+                dest_path.unlink(missing_ok=True)
+                raise HTTPException(413, f"Upload exceeds the {max_bytes // (1024 * 1024)} MiB limit")
             buffer.write(chunk)
             hasher.update(chunk)
-            file_size += len(chunk)
 
     upload_ms = round((time.perf_counter() - t0) * 1000, 2)
     file_sha256 = hasher.hexdigest()
 
     # Acquire trace lock so no concurrent requests read/write graph arrays during pipeline rebuild
-    with trace._LOCK:
+    with _UPLOAD_LOCK, trace._LOCK:
+        victim_trace.release_context()
         # 2. Ingest into DuckDB
         t0 = time.perf_counter()
         try:
             ingest_res = ingest.run_ingest(dest_path, db)
         except Exception as e:
+            dest_path.unlink(missing_ok=True)
             raise HTTPException(status_code=400, detail=f"Ingestion failed: {e}")
         ingest_seconds = round(time.perf_counter() - t0, 3)
+
+        if not _has_active_profile(db):
+            seed_profile.seed(db, quiet=True)
 
         # 3. Run Pipeline Stages
         t_pipeline_start = time.perf_counter()

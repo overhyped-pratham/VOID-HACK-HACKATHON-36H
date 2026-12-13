@@ -46,6 +46,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from pathlib import Path
 from string import Template
@@ -64,7 +65,7 @@ ROOT = ENGINE_DIR.parent
 DEFAULT_DB = ROOT / "data" / "case.duckdb"
 SQL_PATH = ENGINE_DIR / "sql" / "rings.sql"
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 
 SECTIONS = ("LINKS", "EDGES", "INIT", "STEP", "CHANGED", "MEMBERS", "RINGS", "CELLS")
 
@@ -140,12 +141,31 @@ def main() -> None:
         profile_id, profile = active_profile(con)
         params = ring_params(profile_id, profile)
 
-        n_links, n_roles = con.execute(
-            "SELECT (SELECT count(*) FROM layer_links WHERE profile_id = ?),"
+        n_scores, n_links, n_roles = con.execute(
+            "SELECT (SELECT count(*) FROM scores WHERE profile_id = ?),"
+            "       (SELECT count(*) FROM layer_links WHERE profile_id = ?),"
             "       (SELECT count(*) FROM scores WHERE profile_id = ? AND role IS NOT NULL)",
-            [profile_id, profile_id]).fetchone()
+            [profile_id, profile_id, profile_id]).fetchone()
+        if not n_scores:
+            raise SystemExit(
+                f"no scores for profile {profile_id} -- run engine\\scoring.py first")
         if not n_links:
-            raise SystemExit(f"no layer_links for profile {profile_id} -- run engine\\links.py first")
+            con.execute("BEGIN")
+            try:
+                con.execute("DELETE FROM rings WHERE profile_id = ?", [profile_id])
+                con.execute("DELETE FROM cells WHERE profile_id = ?", [profile_id])
+                con.execute("DELETE FROM cell_members WHERE profile_id = ?", [profile_id])
+                con.execute("UPDATE scores SET ring_id = NULL "
+                            "WHERE profile_id = ? AND ring_id IS NOT NULL", [profile_id])
+                con.execute("COMMIT")
+            except Exception:
+                con.execute("ROLLBACK")
+                raise
+            print(f"database     : {args.db}")
+            print(f"profile      : {profile_id}")
+            print("links        : 0   rings: 0   cells: 0 (no layer_links to group)")
+            print(f"total seconds: {time.perf_counter() - t0:.2f}")
+            return
         if not n_roles:
             raise SystemExit(
                 f"no roles in scores for profile {profile_id} -- run engine\\scoring.py (pass 2) first")

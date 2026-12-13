@@ -40,6 +40,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from pathlib import Path
 from string import Template
@@ -56,7 +57,7 @@ ROOT = ENGINE_DIR.parent
 DEFAULT_DB = ROOT / "data" / "case.duckdb"
 SQL_PATH = ENGINE_DIR / "sql" / "links.sql"
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 
 LINK_TYPES = ("VICTIM_L1", "L1_L2", "L2_L2", "L2_L3")
 

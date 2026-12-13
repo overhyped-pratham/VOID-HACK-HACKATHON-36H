@@ -1,2 +1,2 @@
-# matplotlib and networkx were requested but PyPI timed out (see reports\venv_packages.md).
-# Add exact versions here after a successful install.
+# Test / audit client dependencies (FastAPI TestClient uses httpx)
+httpx>=0.28.0,<1.0.0

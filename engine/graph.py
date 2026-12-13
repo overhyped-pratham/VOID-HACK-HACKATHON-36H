@@ -35,6 +35,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import time
 from datetime import datetime
@@ -48,7 +49,7 @@ ROOT = ENGINE_DIR.parent
 
 DEFAULT_DB = ROOT / "data" / "case.duckdb"
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 MANIFEST = "manifest.json"
 
 # (file stem, tx column, dtype) per direction; `ptr` and the neighbour array
@@ -87,6 +88,57 @@ def is_current(gdir: Path, load_id: int) -> bool:
     m = read_manifest(gdir)
     return (m is not None and m.get("load_id") == load_id
             and all((gdir / f"{a}.npy").is_file() for a in ARRAYS))
+
+
+def validate(db: Path) -> list[str]:
+    """Check that existing graph files match the latest database load; never rebuild."""
+    db = Path(db)
+    if not db.is_file():
+        return [f"database not found: {db}"]
+
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        load_id, sha = latest_load(con)
+        rows = int(con.execute("SELECT count(*) FROM tx").fetchone()[0])
+        accounts = int(con.execute("SELECT count(*) FROM accounts").fetchone()[0])
+    except (duckdb.Error, SystemExit) as e:
+        return [f"database is missing required graph metadata: {e}"]
+    finally:
+        con.close()
+
+    gdir = graph_dir(db)
+    manifest = read_manifest(gdir)
+    if manifest is None:
+        return [f"graph manifest missing or unreadable: {gdir / MANIFEST}"]
+
+    problems = []
+    for field, expected in (("load_id", load_id), ("file_sha256", sha),
+                            ("rows", rows), ("accounts", accounts)):
+        if manifest.get(field) != expected:
+            problems.append(f"graph manifest {field}={manifest.get(field)!r}, expected {expected!r}")
+
+    expected_lengths = {
+        "out_ptr": accounts + 1, "in_ptr": accounts + 1,
+        "out_dst": rows, "out_tx": rows, "out_ts": rows, "out_amt": rows,
+        "in_src": rows, "in_tx": rows, "in_ts": rows, "in_amt": rows,
+    }
+    for name in ARRAYS:
+        path = gdir / f"{name}.npy"
+        if not path.is_file():
+            problems.append(f"graph array missing: {path.name}")
+            continue
+        try:
+            arr = np.load(path, mmap_mode="r", allow_pickle=False)
+        except (OSError, ValueError) as e:
+            problems.append(f"graph array unreadable: {path.name}: {e}")
+            continue
+        recorded = manifest.get("arrays", {}).get(name, {})
+        if arr.ndim != 1 or len(arr) != expected_lengths[name]:
+            problems.append(f"graph array {name} has shape {arr.shape}, expected ({expected_lengths[name]},)")
+        if recorded.get("length") != len(arr) or recorded.get("dtype") != str(arr.dtype):
+            problems.append(f"graph manifest does not match array {name}")
+        del arr
+    return problems
 
 
 def _direction(con: duckdb.DuckDBPyConnection, key: str, other: str,

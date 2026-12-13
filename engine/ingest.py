@@ -22,6 +22,7 @@ Rules this script obeys (PROJECT_CONTEXT.md Sections 8 and 9):
 from __future__ import annotations
 
 import hashlib
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -44,7 +45,7 @@ SCHEMA_PATH = ENGINE_DIR / "sql" / "schema.sql"
 
 CSV_SQL = CSV_PATH.as_posix()
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 HASH_CHUNK = 1 << 20  # 1 MiB
 
 # ---------------------------------------------------------------------------
@@ -92,7 +93,8 @@ def resolve_columns(csv_sql: str, con: duckdb.DuckDBPyConnection | None = None) 
         con = duckdb.connect()
         close_con = True
     try:
-        df_cols = con.execute(f"SELECT * FROM read_csv('{csv_sql}', header=true, all_varchar=true) LIMIT 0").df().columns.tolist()
+        cur = con.execute(f"SELECT * FROM read_csv('{csv_sql}', header=true, all_varchar=true) LIMIT 0")
+        df_cols = [d[0] for d in cur.description]
         norm_to_orig = {c.strip().lower().replace(" ", "_"): c for c in df_cols}
         for target, aliases in target_aliases.items():
             for alias in aliases:
@@ -337,6 +339,7 @@ def run_ingest(csv_path: Path, db_path: Path = DB_PATH) -> dict:
     if not SCHEMA_PATH.is_file():
         raise SystemExit(f"schema not found: {SCHEMA_PATH}")
 
+    db_path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(db_path))
     try:
         con.execute(f"SET memory_limit='{MEMORY_LIMIT}'")

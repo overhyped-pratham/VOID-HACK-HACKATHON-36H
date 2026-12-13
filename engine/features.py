@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -42,7 +43,7 @@ DEFAULT_DB = ROOT / "data" / "case.duckdb"
 SQL_PATH = ENGINE_DIR / "sql" / "features.sql"
 EPISODE_SQL_PATH = ENGINE_DIR / "sql" / "features_episode.sql"
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 
 # Columns allowed to be NULL, with the Section 4.6 reason. Anything else being
 # NULL is a bug, and the script says so rather than failing silently.

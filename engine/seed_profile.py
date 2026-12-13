@@ -16,7 +16,9 @@ Usage:  .venv\\Scripts\\python.exe engine\\seed_profile.py
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -29,7 +31,7 @@ ROOT = ENGINE_DIR.parent
 CONFIG_PATH = ENGINE_DIR / "config.yaml"
 DB_PATH = ROOT / "data" / "case.duckdb"
 
-MEMORY_LIMIT = "3GB"
+MEMORY_LIMIT = os.environ.get("ABHEDYA_MEMORY_LIMIT", "3GB")
 
 
 def validate(cfg: dict) -> list[str]:
@@ -103,7 +105,7 @@ def validate(cfg: dict) -> list[str]:
     return passed
 
 
-def main() -> None:
+def seed(db: Path = DB_PATH, quiet: bool = False) -> None:
     if not CONFIG_PATH.is_file():
         raise SystemExit(f"config not found: {CONFIG_PATH}")
 
@@ -113,7 +115,9 @@ def main() -> None:
 
     definition = json.dumps(cfg, ensure_ascii=False, sort_keys=False)
 
-    con = duckdb.connect(str(DB_PATH))
+    db = Path(db)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(db))
     try:
         con.execute(f"SET memory_limit='{MEMORY_LIMIT}'")
         con.execute("DELETE FROM scoring_profiles WHERE profile_id = ?", [profile_id])
@@ -126,24 +130,33 @@ def main() -> None:
              definition],
         )
 
-        print(f"config     : {CONFIG_PATH}")
-        print(f"profile_id : {profile_id}")
-        print("validation :")
-        for line in passed:
-            print(f"    OK  {line}")
-        print(f"definition : {len(definition):,} bytes of JSON")
-        print(f"parameters : {len(cfg['mule_index']['parameters'])} mule"
-              f" + {len(cfg['mule_index'].get('zero_weight_parameters', []))} zero-weight"
-              f" + {len(cfg['trust_index']['parameters'])} trust"
-              f" + {len(cfg['roles']['scores'])} role scores")
-        print(f"gates      : {len(cfg['reliability_gates'])}"
-              f" ({sum(1 for g in cfg['reliability_gates'] if g['status'] == 'closed')} closed)")
-        for r in con.execute(
-                "SELECT profile_id, is_active, is_locked, created_at "
-                "FROM scoring_profiles ORDER BY profile_id").fetchall():
-            print(f"    row: {r[0]}  active={r[1]}  locked={r[2]}  {r[3]}")
+        if not quiet:
+            print(f"config     : {CONFIG_PATH}")
+            print(f"profile_id : {profile_id}")
+            print("validation :")
+            for line in passed:
+                print(f"    OK  {line}")
+            print(f"definition : {len(definition):,} bytes of JSON")
+            print(f"parameters : {len(cfg['mule_index']['parameters'])} mule"
+                  f" + {len(cfg['mule_index'].get('zero_weight_parameters', []))} zero-weight"
+                  f" + {len(cfg['trust_index']['parameters'])} trust"
+                  f" + {len(cfg['roles']['scores'])} role scores")
+            print(f"gates      : {len(cfg['reliability_gates'])}"
+                  f" ({sum(1 for g in cfg['reliability_gates'] if g['status'] == 'closed')} closed)")
+            for r in con.execute(
+                    "SELECT profile_id, is_active, is_locked, created_at "
+                    "FROM scoring_profiles ORDER BY profile_id").fetchall():
+                print(f"    row: {r[0]}  active={r[1]}  locked={r[2]}  {r[3]}")
     finally:
         con.close()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Seed scoring_profiles from engine/config.yaml.")
+    ap.add_argument("--db", type=Path, default=DB_PATH,
+                    help=f"DuckDB file to seed (default: {DB_PATH})")
+    args = ap.parse_args()
+    seed(args.db)
 
 
 if __name__ == "__main__":
