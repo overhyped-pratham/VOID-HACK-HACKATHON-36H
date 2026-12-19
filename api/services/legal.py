@@ -87,9 +87,9 @@ def freeze_notices(case_id: str, victim: str) -> NoticesResponse:
                            message=None if docs else NO_NOTICES, notices=docs)
 
 
-def _diary(ev: dict, use_llm: bool) -> dict:
+def _diary(ev: dict, use_llm: bool, provider: str | None = None) -> dict:
     try:
-        return diary.build_diary(ev, use_llm=use_llm)
+        return diary.build_diary(ev, use_llm=use_llm, provider=provider)
     except diary.DiaryError as e:
         raise _invalid("case diary", e) from e
 
@@ -103,12 +103,12 @@ def case_diary(case_id: str, victim: str) -> LegalDocument:
     return doc
 
 
-def diary_summary(case_id: str, victim: str) -> DiarySummary:
-    """Ask the local model for the summary (3 to 5 sentences; the entries are the
-    template's). Only a validated answer is returned as AI text and stored, as
-    the next version of the diary."""
+def diary_summary(case_id: str, victim: str, provider: str | None = None) -> DiarySummary:
+    """Ask the configured model (Gemini API or local Ollama) for the summary (3 to 5
+    sentences; the entries are the template's). Only a validated answer is returned
+    as AI text and stored, as the next version of the diary."""
     case, ev = _evidence(case_id, victim)
-    r = _diary(ev, use_llm=True)
+    r = _diary(ev, use_llm=True, provider=provider)
     llm = LlmStatus(status=r["llm"]["status"], seconds=round(r["llm"]["seconds"], 1),
                     problems=r["llm"]["problems"])
     if r["generator"] != diary.GENERATOR_LLM:

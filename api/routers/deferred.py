@@ -21,7 +21,6 @@ DROPPED = [                                    # 410, with what to use instead
     ("GET", "/settings", "removed: no cloud settings"),
     ("POST", "/settings", "removed: no cloud settings"),
     ("POST", "/settings/test-connection", "removed: no cloud settings"),
-    ("POST", "/assistant/chat", "removed: no cloud assistant"),
 ]
 
 

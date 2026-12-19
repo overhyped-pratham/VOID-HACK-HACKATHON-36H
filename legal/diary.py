@@ -54,10 +54,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
@@ -92,6 +94,8 @@ SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
 # Used when legal\config.yaml: llm does not set them.
 DEFAULT_NUM_PREDICT = 200
 DEFAULT_KEEP_ALIVE = "30m"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
 class DiaryError(Exception):
@@ -227,13 +231,73 @@ def ask_ollama(tokens: dict, llm: dict) -> dict:
     return {"summary": " ".join(x.strip() for x in sentences)}
 
 
+def _gemini_api_key(llm: dict) -> str:
+    env_name = llm.get("gemini_api_key_env") or "GEMINI_API_KEY"
+    return os.environ.get(env_name, "").strip()
+
+
+def _resolve_provider(llm: dict, provider: str | None = None) -> str:
+    choice = (provider or llm.get("provider") or "auto").strip().lower()
+    if choice == "auto":
+        return "gemini" if _gemini_api_key(llm) else "ollama"
+    if choice not in {"ollama", "gemini"}:
+        raise DiaryError(f"unsupported llm provider: {choice!r}")
+    return choice
+
+
+def ask_gemini(tokens: dict, llm: dict) -> dict:
+    """One request to the Gemini API using tokenised facts -> {"summary": text}.
+    Only tokens (never real accounts, amounts, timestamps, or narrations) leave
+    the host, and the response is still subject to full narrative/HTML validation."""
+    api_key = _gemini_api_key(llm)
+    if not api_key:
+        env_name = llm.get("gemini_api_key_env") or "GEMINI_API_KEY"
+        raise DiaryError(f"{env_name} is not set")
+    model = llm.get("gemini_model") or DEFAULT_GEMINI_MODEL
+    url = f"{GEMINI_API_BASE}/{urllib.parse.quote(model, safe='')}:generateContent"
+    schema = build_schema(tokens)
+    body = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{"role": "user", "parts": [{"text": build_prompt(tokens)}]}],
+        "generationConfig": {
+            "temperature": 0,
+            "maxOutputTokens": int(llm.get("num_predict", DEFAULT_NUM_PREDICT)),
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "OBJECT",
+                "required": ["sentences"],
+                "properties": {
+                    "sentences": {
+                        "type": "ARRAY",
+                        "minItems": schema["properties"]["sentences"]["minItems"],
+                        "maxItems": schema["properties"]["sentences"]["maxItems"],
+                        "items": {"type": "STRING"},
+                    }
+                },
+            },
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+    )
+    with urllib.request.urlopen(req, timeout=float(llm.get("timeout_seconds", 60))) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    text = payload["candidates"][0]["content"]["parts"][0]["text"]
+    sentences = json.loads(text)["sentences"]
+    return {"summary": " ".join(x.strip() for x in sentences)}
+
+
 def warm_model(llm: dict | None = None) -> dict:
-    """Load the model and keep it loaded (llm.keep_alive), so the first summary
-    has no cold start. Never raises: a model that cannot be warmed is asked later
-    as usual, and the diary falls back to the template if it still fails."""
+    """Load the local Ollama model and keep it loaded, or report Gemini readiness.
+    Never raises: on failure the diary falls back to the template."""
     t0 = time.perf_counter()
     try:
         llm = llm or load_legal_config()["llm"]
+        if _resolve_provider(llm) == "gemini":
+            model = llm.get("gemini_model") or DEFAULT_GEMINI_MODEL
+            return {"status": f"gemini configured ({model})", "seconds": time.perf_counter() - t0}
         _post(llm, "/api/generate", {"model": llm["model"],
                                      "keep_alive": llm.get("keep_alive", DEFAULT_KEEP_ALIVE)})
         status = f"loaded {llm['model']}"
@@ -449,7 +513,8 @@ def _attempt(evidence: dict, tokens: dict, narrative, generator: str) -> tuple[s
     return (None if problems else page), problems
 
 
-def build_diary(evidence: dict, use_llm: bool = True, llm_cfg: dict | None = None) -> dict:
+def build_diary(evidence: dict, use_llm: bool = True, llm_cfg: dict | None = None,
+                provider: str | None = None) -> dict:
     """llm_cfg replaces legal\\config.yaml: llm (used to time another model)."""
     tokens = tokenise(evidence)
     llm = {"status": "not asked", "seconds": 0.0, "problems": []}
@@ -457,14 +522,20 @@ def build_diary(evidence: dict, use_llm: bool = True, llm_cfg: dict | None = Non
         cfg = llm_cfg or load_legal_config()["llm"]
         t0 = time.perf_counter()
         try:
+            active_provider = _resolve_provider(cfg, provider)
+            ask_fn = ask_gemini if active_provider == "gemini" else ask_ollama
             # The model writes the summary; the entries stay the code's.
-            answer = {**template_narrative(tokens), "summary": ask_ollama(tokens, cfg)["summary"]}
+            answer = {**template_narrative(tokens), "summary": ask_fn(tokens, cfg)["summary"]}
+        except DiaryError as e:
+            llm["status"] = str(e)
+        except urllib.error.HTTPError as e:
+            llm["status"] = f"HTTP {e.code} ({e.reason})"
         except (TimeoutError, urllib.error.URLError, OSError) as e:
             reason = getattr(e, "reason", e)
             timed_out = isinstance(e, TimeoutError) or isinstance(reason, TimeoutError)
             llm["status"] = (f"timed out after {cfg['timeout_seconds']} s" if timed_out
                              else f"unreachable ({reason})")
-        except (ValueError, KeyError, TypeError) as e:
+        except (ValueError, KeyError, TypeError, IndexError) as e:
             llm["status"] = f"answer was not the JSON asked for ({type(e).__name__})"
         else:
             page, problems = _attempt(evidence, tokens, answer, GENERATOR_LLM)
@@ -483,8 +554,9 @@ def build_diary(evidence: dict, use_llm: bool = True, llm_cfg: dict | None = Non
             "narrative": _narrative_values(template_narrative(tokens), tokens, evidence)}
 
 
-def write_diary(evidence: dict, out_dir: Path, use_llm: bool = True) -> dict:
-    result = build_diary(evidence, use_llm)
+def write_diary(evidence: dict, out_dir: Path, use_llm: bool = True,
+                provider: str | None = None) -> dict:
+    result = build_diary(evidence, use_llm, provider=provider)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"case_diary_{_file_part(evidence['case_id'])}.html"
     data = result["html"].encode("utf-8")
@@ -500,12 +572,14 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True, help="folder to write the HTML file to")
     ap.add_argument("--db", type=Path, default=None, help="DuckDB file to read")
     ap.add_argument("--no-llm", action="store_true", help="template narrative only")
+    ap.add_argument("--provider", choices=("auto", "ollama", "gemini"), default=None,
+                    help="LLM provider override (default: legal/config.yaml)")
     args = ap.parse_args()
 
     t0 = time.perf_counter()
     try:
         ev = build_evidence(args.victim, args.case, args.fir, args.db)
-        r = write_diary(ev, args.out, use_llm=not args.no_llm)
+        r = write_diary(ev, args.out, use_llm=not args.no_llm, provider=args.provider)
     except (EvidenceError, DiaryError) as e:
         raise SystemExit(f"diary: {e}")
     print(f"runtime {time.perf_counter() - t0:.2f} s   case {ev['case_id']}   victim {ev['victim']['acct_no']}")

@@ -2,7 +2,9 @@
 store (data\\cases.db) and adds the case event; nothing is sent anywhere."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Literal
+
+from fastapi import APIRouter, Query
 
 from api.schemas.legal import DiarySummary, FirRequest, LegalDocument, NoticesResponse
 from api.services import legal as service
@@ -18,9 +20,16 @@ def notices(victim: str, case_id: str):
 
 # Declared before /legal/case-diary/{victim}: a longer path, so the two never collide.
 @router.get("/legal/case-diary/{victim}/summary", response_model=DiarySummary)
-def case_diary_summary(victim: str, case_id: str):
-    """The AI narrative, from the local model (may take up to the configured timeout)."""
-    return service.diary_summary(case_id, victim)
+def case_diary_summary(
+    victim: str,
+    case_id: str,
+    provider: Literal["auto", "ollama", "gemini"] | None = Query(
+        default=None,
+        description="LLM provider override ('auto', 'ollama', or 'gemini').",
+    ),
+):
+    """The AI narrative, from Gemini API or local Ollama (may take up to the configured timeout)."""
+    return service.diary_summary(case_id, victim, provider=provider)
 
 
 @router.get("/legal/case-diary/{victim}", response_model=LegalDocument)

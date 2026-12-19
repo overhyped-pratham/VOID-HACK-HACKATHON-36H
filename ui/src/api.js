@@ -133,6 +133,14 @@ export function runJuryBenchmark(n) {
   });
 }
 
+export function askGeminiChat({ message, history = [], victim = null }) {
+  return request("/assistant/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, history, victim })
+  });
+}
+
 export function getTemplateDownloadUrl(fileName) {
   return `${API_BASE}/templates/${encodeURIComponent(fileName)}`;
 }

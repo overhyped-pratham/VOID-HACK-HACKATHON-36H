@@ -179,10 +179,10 @@ IMPLEMENTED_UPLOAD_POSTS = ["POST /api/upload"]
 DROPPED = [
     ("POST", "/api/victim/load-demo/case_sunil_4hop"), ("POST", "/api/ingest-url"),
     ("GET", "/api/settings"), ("POST", "/api/settings"),
-    ("POST", "/api/settings/test-connection"), ("POST", "/api/assistant/chat")]
+    ("POST", "/api/settings/test-connection")]
 REFUSED_POSTS = [
     "POST /api/victim/load-demo/{demo_id}", "POST /api/ingest-url",
-    "POST /api/settings", "POST /api/settings/test-connection", "POST /api/assistant/chat"]
+    "POST /api/settings", "POST /api/settings/test-connection"]
 TEMPLATE_COLUMNS = [
     "Transaction_ID", "Sender_Account", "Receiver_Account", "Sender_IFSC", "Receiver_IFSC",
     "Amount", "Timestamp", "Payment_Mode", "Narration", "IP_Address", "Device_Type"]
@@ -598,12 +598,14 @@ def check_case_store_api(client: TestClient, db: Path, e: dict, scratch: Path, l
     stored(dy, "diary")
 
     ask = diary_mod.ask_ollama
+    ask_g = diary_mod.ask_gemini
     sp = f"/api/legal/case-diary/{V}/summary"
     ai_diary = False                  # --llm: the live answer validated and was stored
     try:
         def down(tokens, llm):
             raise ConnectionRefusedError("audit: model switched off")
         diary_mod.ask_ollama = down
+        diary_mod.ask_gemini = down
         sm = call(client, "GET", sp, "diary_summary", params={"case_id": cid})
         appended("diary summary, model down")
         check("summary, model down: TEMPLATE_FALLBACK, no AI text, nothing stored",
@@ -616,6 +618,7 @@ def check_case_store_api(client: TestClient, db: Path, e: dict, scratch: Path, l
             answer["summary"] += " ACC_999"
             return answer
         diary_mod.ask_ollama = wrong
+        diary_mod.ask_gemini = wrong
         sm = call(client, "GET", sp, "diary_summary", params={"case_id": cid})
         appended("diary summary, wrong answer")
         check("summary, answer with an unknown token: TEMPLATE_FALLBACK, rejected, nothing stored",
@@ -624,6 +627,7 @@ def check_case_store_api(client: TestClient, db: Path, e: dict, scratch: Path, l
               and len(steps[-1]["case_outputs"]) == len(steps[-2]["case_outputs"]), str(sm)[:200])
         if live_llm:
             diary_mod.ask_ollama = ask
+            diary_mod.ask_gemini = ask_g
             sm = call(client, "GET", sp, "diary_summary", params={"case_id": cid})
             appended("diary summary, live model")
             print(f"diary summary (live model): {sm['generator']}, {sm['llm']['status']}, "
@@ -639,6 +643,7 @@ def check_case_store_api(client: TestClient, db: Path, e: dict, scratch: Path, l
                       sm["summary"] is None and sm["entries"] == [])
     finally:
         diary_mod.ask_ollama = ask
+        diary_mod.ask_gemini = ask_g
 
     # FIR draft
     entered = {"complainant": {"name": "AUDIT <Complainant> & Co", "address": "1 Audit Road\nAudit Town",

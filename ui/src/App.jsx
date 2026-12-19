@@ -14,6 +14,7 @@ import JuryBenchmarkView from "./components/JuryBenchmarkView";
 import RealtimeFraudScannerView from "./components/RealtimeFraudScannerView";
 import ForensicParametersView from "./components/ForensicParametersView";
 import RegisterFIRModal from "./components/RegisterFIRModal";
+import GeminiChatbot from "./components/GeminiChatbot";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { EmptyState, ErrorState, LoadingState } from "./components/States";
 
@@ -323,6 +324,8 @@ export default function App() {
         onRegisterCase={handleRegisterCase}
         victimAccounts={victims.accounts}
       />
+
+      <GeminiChatbot activeVictim={activeCase} />
 
       <footer className="w-full bg-[#FAF6EE] border-t border-[#E8E2D5] px-6 py-2.5 text-[11px] text-[#746D65] flex flex-wrap items-center justify-between font-mono gap-2">
         <div>

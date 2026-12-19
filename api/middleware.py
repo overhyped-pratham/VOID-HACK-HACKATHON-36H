@@ -12,8 +12,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger("api")
 
-# The Vite dev server, under either name of the local machine.
+# The Vite dev server, under either name of the local machine (any port in case 5173 is busy).
 ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+ALLOWED_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
 TIMING_HEADER = "X-Process-Time-Ms"
 
 
@@ -27,6 +28,8 @@ def _error(status: int, message: str, path: str, errors: list | None = None) -> 
 def install(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
+        if exc.status_code >= 500:
+            log.error("HTTP %d on %s %s: %s", exc.status_code, request.method, request.url.path, exc.detail)
         return _error(exc.status_code, str(exc.detail), request.url.path)
 
     @app.exception_handler(RequestValidationError)
@@ -55,6 +58,7 @@ def install(app: FastAPI) -> None:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=ALLOWED_ORIGINS,
+        allow_origin_regex=ALLOWED_ORIGIN_REGEX,
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=[TIMING_HEADER],
